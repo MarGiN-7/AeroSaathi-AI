@@ -44,6 +44,10 @@ interface AirDashboardProps {
 const AnimatedNumber: React.FC<{ value: number }> = ({ value }) => {
   const [display, setDisplay] = useState(value);
   useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      setDisplay(value);
+      return;
+    }
     const start = display;
     const diff = value - start;
     if (Math.abs(diff) < 1) {

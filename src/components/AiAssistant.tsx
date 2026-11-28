@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { MarkdownContent } from './MarkdownContent';
+import { detectLocationMismatch } from '../lib/cityMention';
 import { AlertTriangle, Bot, MapPin, Send, ShieldCheck, Sparkles, User } from 'lucide-react';
 import { sendAssistantMessage } from '../lib/api';
 import { isSnapshotForProfile } from '../lib/locationContext';
@@ -25,87 +25,8 @@ const STARTER_PROMPTS = [
   'How can I reduce exposure without buying an expensive air purifier?',
   'Is cycling better than taking a car during today\u2019s smog?',
   'How much CO\u2082 might my family avoid by changing our commute?',
-  '\u0915\u094d\u092f\u093e \u0906\u091c \u092c\u091a\u094d\u091a\u094b\u0902 \u0915\u094b \u092c\u093e\u0939\u0930 \u0926\u0947\u0928\u093e \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u062a \u0939\u0948? (Hindi)',
+  '\u0915\u094d\u092f\u093e \u0906\u091c \u092c\u091a\u094d\u091a\u094b\u0902 \u0915\u094b \u092c\u093e\u0939\u0930 \u0926\u0947\u0928\u093e \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948? (Hindi)',
 ];
-
-/** Detect if user question mentions a city different from the active profile city */
-function detectLocationMismatch(question: string, profileCity: string): string | null {
-  const q = question.toLowerCase();
-  const city = profileCity.toLowerCase();
-  const knownCities = [
-    'agra', 'delhi', 'mumbai', 'bangalore', 'kolkata', 'chennai',
-    'hyderabad', 'pune', 'jaipur', 'lucknow', 'kanpur', 'nagpur',
-    'patna', 'varanasi', 'surat', 'ahmedabad', 'noida', 'gurgaon',
-    'faridabad', 'meerut', 'chandigarh', 'bhopal', 'indore', 'dehradun', 'bengaluru', 'gurugram',
-  ];
-  for (const c of knownCities) {
-    if (new RegExp(`\\b${c}\\b`, "i").test(q) && !city.includes(c)) return c;
-  }
-  return null;
-}
-
-/** Safe markdown renderer component for AI message content */
-const MarkdownContent: React.FC<{ content: string; isUser: boolean }> = ({ content, isUser }) => {
-  if (isUser) {
-    return <div className="whitespace-pre-wrap">{content}</div>;
-  }
-  return (
-    <div className="text-xs leading-relaxed">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        skipHtml
-        disallowedElements={["img"]}
-        components={{
-          // Disable raw HTML to prevent XSS
-
-          // Style headings at reduced size
-          h1: ({ children }) => <strong className="block mt-2 mb-1 text-sm font-bold text-[var(--text-primary)]">{children}</strong>,
-          h2: ({ children }) => <strong className="block mt-2 mb-0.5 text-xs font-bold text-[var(--text-primary)]">{children}</strong>,
-          h3: ({ children }) => <strong className="block mt-1 mb-0.5 text-xs font-semibold text-[var(--text-primary)]">{children}</strong>,
-          // Style lists
-          ul: ({ children }) => <ul className="list-disc pl-4 my-1 space-y-0.5">{children}</ul>,
-          ol: ({ children }) => <ol className="list-decimal pl-4 my-1 space-y-0.5">{children}</ol>,
-          li: ({ children }) => <li className="text-xs leading-relaxed text-[var(--text-primary)]">{children}</li>,
-          // Style paragraphs
-          p: ({ children }) => <p className="text-xs leading-relaxed mb-1 text-[var(--text-primary)]">{children}</p>,
-          // Style inline code
-          code: ({ children }) => (
-            <code className="rounded bg-emerald-100/60 dark:bg-emerald-950/40 px-1 py-0.5 text-[11px] font-mono text-emerald-800 dark:text-emerald-200">
-              {children}
-            </code>
-          ),
-          // Style tables
-          table: ({ children }) => (
-            <div className="overflow-x-auto my-2">
-              <table className="text-[11px] border-collapse w-full">{children}</table>
-            </div>
-          ),
-          th: ({ children }) => (
-            <th className="border border-[var(--border-subtle)] px-2 py-1 bg-[var(--bg-surface-muted)] font-semibold text-left text-[var(--text-primary)]">
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="border border-[var(--border-subtle)] px-2 py-1 text-[var(--text-primary)]">{children}</td>
-          ),
-          // Style blockquotes as callouts
-          blockquote: ({ children }) => (
-            <div className="border-l-2 border-emerald-500 pl-3 my-1 text-[var(--text-secondary)]">
-              {children}
-            </div>
-          ),
-          // Style horizontal rules
-          hr: () => <hr className="border-[var(--border-subtle)] my-2" />,
-          // Bold/italic
-          strong: ({ children }) => <strong className="font-semibold text-[var(--text-primary)]">{children}</strong>,
-          em: ({ children }) => <em className="italic text-[var(--text-secondary)]">{children}</em>,
-        }}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
-  );
-};
 
 export const AiAssistant: React.FC<AiAssistantProps> = ({
   profile,
@@ -139,7 +60,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
 
   // Scroll to bottom whenever messages change
   useEffect(() => {
-   bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+   bottomRef.current?.scrollIntoView?.({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth' });
   }, [messages, sending]);
 
   const handleSend = async (textOverride?: string, confirmed = false) => {
@@ -186,7 +107,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
           id: `err-${Date.now()}`,
           role: 'assistant',
           content:
-            'The assistant API is temporarily unreachable. Please verify the local server is running or inspect the deterministic dashboard and What-If Lab directly.',
+            'The assistant API is temporarily unreachable. Please try again or inspect the deterministic dashboard and What-If Lab directly.',
           timestamp: new Date().toISOString(),
           aiMode: 'rule-based-demo',
         },
@@ -217,7 +138,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
           </div>
           <div className="flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface-muted)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            Prompt-injection hardened • Zero fabricated data
+            Context-grounded responses • Verify important advice
           </div>
         </div>
 
@@ -238,7 +159,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
 
       {/* Conversation Thread */}
       <section className="flex h-[560px] flex-col rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xs">
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        <div role="log" aria-label="Assistant conversation" aria-live="polite" className="flex-1 space-y-4 overflow-y-auto p-5">
           {messages.map((msg) => {
             const isUser = msg.role === 'user';
             return (

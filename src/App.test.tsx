@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 
 beforeAll(() => {
@@ -72,7 +72,18 @@ beforeAll(() => {
   );
 });
 
+afterEach(cleanup);
+
 describe('AeroSaathi AI full UI workflow', () => {
+  it('focuses onboarding and dismisses it via Escape', () => {
+    window.localStorage.clear();
+    render(<App />);
+    const dialog = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Skip to main content' }).getAttribute('href')).toBe('#main-content');
+  });
   it('supports Judge Demo onboarding, standard switching, and all sections', async () => {
     window.localStorage.clear();
     render(<App />);

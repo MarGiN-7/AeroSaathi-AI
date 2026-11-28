@@ -95,7 +95,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           cls: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700',
         };
 
-  const SidebarContent = () => (
+  const renderSidebarContent = () => (
     <div className="flex h-full flex-col justify-between p-4">
       <div>
         <div className="flex items-center gap-3 px-2 py-2">
@@ -188,9 +188,10 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:p-3 focus:text-black">Skip to main content</a>
       {/* Desktop Sidebar */}
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:block">
-        <SidebarContent />
+        {renderSidebarContent()}
       </aside>
 
       {/* Mobile Drawer */}
@@ -209,7 +210,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
             >
               <X className="h-5 w-5" />
             </button>
-            <SidebarContent />
+            {renderSidebarContent()}
           </div>
         </div>
       )}
@@ -303,7 +304,7 @@ export const LayoutShell: React.FC<LayoutShellProps> = ({
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
   );

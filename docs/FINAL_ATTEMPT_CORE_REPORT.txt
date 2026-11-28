@@ -1,0 +1,415 @@
+TAP version 13
+# Subtest: EPA modeled PM2.5 0 maps to 0
+ok 1 - EPA modeled PM2.5 0 maps to 0
+  ---
+  duration_ms: 1.064804
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 9 maps to 50
+ok 2 - EPA modeled PM2.5 9 maps to 50
+  ---
+  duration_ms: 0.091995
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 9.1 maps to 51
+ok 3 - EPA modeled PM2.5 9.1 maps to 51
+  ---
+  duration_ms: 0.063643
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 35.4 maps to 100
+ok 4 - EPA modeled PM2.5 35.4 maps to 100
+  ---
+  duration_ms: 0.084274
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 35.5 maps to 101
+ok 5 - EPA modeled PM2.5 35.5 maps to 101
+  ---
+  duration_ms: 0.113497
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 55.4 maps to 150
+ok 6 - EPA modeled PM2.5 55.4 maps to 150
+  ---
+  duration_ms: 0.04776
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 55.5 maps to 151
+ok 7 - EPA modeled PM2.5 55.5 maps to 151
+  ---
+  duration_ms: 0.043975
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 125.4 maps to 200
+ok 8 - EPA modeled PM2.5 125.4 maps to 200
+  ---
+  duration_ms: 0.040709
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 125.5 maps to 201
+ok 9 - EPA modeled PM2.5 125.5 maps to 201
+  ---
+  duration_ms: 0.04082
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 225.4 maps to 300
+ok 10 - EPA modeled PM2.5 225.4 maps to 300
+  ---
+  duration_ms: 0.037074
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 225.5 maps to 301
+ok 11 - EPA modeled PM2.5 225.5 maps to 301
+  ---
+  duration_ms: 0.036353
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 325.4 maps to 500
+ok 12 - EPA modeled PM2.5 325.4 maps to 500
+  ---
+  duration_ms: 0.036744
+  type: 'test'
+  ...
+# Subtest: EPA modeled PM2.5 500 maps to 500
+ok 13 - EPA modeled PM2.5 500 maps to 500
+  ---
+  duration_ms: 0.037535
+  type: 'test'
+  ...
+# Subtest: CPCB PM2.5 breakpoint 0 maps to 0
+ok 14 - CPCB PM2.5 breakpoint 0 maps to 0
+  ---
+  duration_ms: 0.182989
+  type: 'test'
+  ...
+# Subtest: CPCB PM2.5 breakpoint 30 maps to 50
+ok 15 - CPCB PM2.5 breakpoint 30 maps to 50
+  ---
+  duration_ms: 0.055702
+  type: 'test'
+  ...
+# Subtest: CPCB PM2.5 breakpoint 60 maps to 100
+ok 16 - CPCB PM2.5 breakpoint 60 maps to 100
+  ---
+  duration_ms: 0.118334
+  type: 'test'
+  ...
+# Subtest: CPCB PM2.5 breakpoint 90 maps to 200
+ok 17 - CPCB PM2.5 breakpoint 90 maps to 200
+  ---
+  duration_ms: 0.050294
+  type: 'test'
+  ...
+# Subtest: CPCB PM2.5 breakpoint 120 maps to 300
+ok 18 - CPCB PM2.5 breakpoint 120 maps to 300
+  ---
+  duration_ms: 0.048351
+  type: 'test'
+  ...
+# Subtest: CPCB PM2.5 breakpoint 250 maps to 400
+ok 19 - CPCB PM2.5 breakpoint 250 maps to 400
+  ---
+  duration_ms: 0.038957
+  type: 'test'
+  ...
+# Subtest: CPCB PM2.5 breakpoint 500 maps to 500
+ok 20 - CPCB PM2.5 breakpoint 500 maps to 500
+  ---
+  duration_ms: 0.037995
+  type: 'test'
+  ...
+# Subtest: EPA scale is monotonic across the modeled display range
+ok 21 - EPA scale is monotonic across the modeled display range
+  ---
+  duration_ms: 0.752015
+  type: 'test'
+  ...
+# Subtest: remote work removes transport emissions, time and cost
+ok 22 - remote work removes transport emissions, time and cost
+  ---
+  duration_ms: 0.528997
+  type: 'test'
+  ...
+# Subtest: zero distance produces zero transportation emissions for both modes
+ok 23 - zero distance produces zero transportation emissions for both modes
+  ---
+  duration_ms: 0.159735
+  type: 'test'
+  ...
+# Subtest: switching to same transport yields zero emissions difference
+ok 24 - switching to same transport yields zero emissions difference
+  ---
+  duration_ms: 0.096231
+  type: 'test'
+  ...
+# Subtest: higher carpool occupancy reduces allocated emissions
+ok 25 - higher carpool occupancy reduces allocated emissions
+  ---
+  duration_ms: 0.105385
+  type: 'test'
+  ...
+# Subtest: more household participants increase transport emissions proportionally
+ok 26 - more household participants increase transport emissions proportionally
+  ---
+  duration_ms: 0.098956
+  type: 'test'
+  ...
+# Subtest: annualized transport emissions use the documented 260 days
+ok 27 - annualized transport emissions use the documented 260 days
+  ---
+  duration_ms: 0.08141
+  type: 'test'
+  ...
+# Subtest: HEPA modeled ratio lowers indoor proxy without changing transport emissions
+ok 28 - HEPA modeled ratio lowers indoor proxy without changing transport emissions
+  ---
+  duration_ms: 0.094238
+  type: 'test'
+  ...
+# Subtest: all ventilation ratios remain between zero and one
+ok 29 - all ventilation ratios remain between zero and one
+  ---
+  duration_ms: 0.090904
+  type: 'test'
+  ...
+# Subtest: commute comparison includes every supported mode with finite emissions
+ok 30 - commute comparison includes every supported mode with finite emissions
+  ---
+  duration_ms: 0.384585
+  type: 'test'
+  ...
+# Subtest: display standard switch does not mix values or categories
+ok 31 - display standard switch does not mix values or categories
+  ---
+  duration_ms: 0.112615
+  type: 'test'
+  ...
+# Subtest: explicit Delhi demo matches its profile despite descriptive scenario suffix
+ok 32 - explicit Delhi demo matches its profile despite descriptive scenario suffix
+  ---
+  duration_ms: 0.109822
+  type: 'test'
+  ...
+# Subtest: demo data cannot masquerade as a live profile
+ok 33 - demo data cannot masquerade as a live profile
+  ---
+  duration_ms: 0.066197
+  type: 'test'
+  ...
+# Subtest: different city or coordinates cannot pass location matching
+ok 34 - different city or coordinates cannot pass location matching
+  ---
+  duration_ms: 0.067419
+  type: 'test'
+  ...
+# Subtest: rounded live coordinates and normalized city match
+ok 35 - rounded live coordinates and normalized city match
+  ---
+  duration_ms: 0.067469
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: ""
+ok 36 - invalid latitude rejected: ""
+  ---
+  duration_ms: 0.076723
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: " "
+ok 37 - invalid latitude rejected: " "
+  ---
+  duration_ms: 0.047199
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: undefined
+ok 38 - invalid latitude rejected: undefined
+  ---
+  duration_ms: 0.039117
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: null
+ok 39 - invalid latitude rejected: null
+  ---
+  duration_ms: 0.037505
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: []
+ok 40 - invalid latitude rejected: []
+  ---
+  duration_ms: 0.036915
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: ["20"]
+ok 41 - invalid latitude rejected: ["20"]
+  ---
+  duration_ms: 0.039998
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: "91"
+ok 42 - invalid latitude rejected: "91"
+  ---
+  duration_ms: 0.071204
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: "-91"
+ok 43 - invalid latitude rejected: "-91"
+  ---
+  duration_ms: 0.099276
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: "Infinity"
+ok 44 - invalid latitude rejected: "Infinity"
+  ---
+  duration_ms: 0.051475
+  type: 'test'
+  ...
+# Subtest: invalid latitude rejected: "NaN"
+ok 45 - invalid latitude rejected: "NaN"
+  ---
+  duration_ms: 0.038277
+  type: 'test'
+  ...
+# Subtest: zero, negative and boundary coordinates are valid
+ok 46 - zero, negative and boundary coordinates are valid
+  ---
+  duration_ms: 0.073828
+  type: 'test'
+  ...
+# Subtest: complete profile, snapshot and simulation pass validation
+ok 47 - complete profile, snapshot and simulation pass validation
+  ---
+  duration_ms: 0.288905
+  type: 'test'
+  ...
+# Subtest: malformed profile, pollutant and simulation values fail validation
+ok 48 - malformed profile, pollutant and simulation values fail validation
+  ---
+  duration_ms: 0.139144
+  type: 'test'
+  ...
+# Subtest: history rejects injected roles or nonstring content
+ok 49 - history rejects injected roles or nonstring content
+  ---
+  duration_ms: 0.184622
+  type: 'test'
+  ...
+# Subtest: complete nine-slot structured routine is accepted
+ok 50 - complete nine-slot structured routine is accepted
+  ---
+  duration_ms: 0.207305
+  type: 'test'
+  ...
+# Subtest: incomplete, duplicated or malformed AI routine is rejected
+ok 51 - incomplete, duplicated or malformed AI routine is rejected
+  ---
+  duration_ms: 0.121879
+  type: 'test'
+  ...
+# Subtest: briefing validation accepts complete data but rejects invalid list types
+ok 52 - briefing validation accepts complete data but rejects invalid list types
+  ---
+  duration_ms: 0.142109
+  type: 'test'
+  ...
+# Subtest: provider conversion, filtering, local midnight and cache label regression
+ok 53 - provider conversion, filtering, local midnight and cache label regression
+  ---
+  duration_ms: 20.495176
+  type: 'test'
+  ...
+# Subtest: expired data falls back only for a bounded age
+ok 54 - expired data falls back only for a bounded age
+  ---
+  duration_ms: 2.370662
+  type: 'test'
+  ...
+# Subtest: missing current particulate observations never become fabricated zero values
+ok 55 - missing current particulate observations never become fabricated zero values
+  ---
+  duration_ms: 1.424412
+  type: 'test'
+  ...
+# Subtest: geocoding short query avoids network; encoded query normalizes optional fields
+ok 56 - geocoding short query avoids network; encoded query normalizes optional fields
+  ---
+  duration_ms: 1.159934
+  type: 'test'
+  ...
+# Subtest: API client encodes city input and supplies an abort signal
+ok 57 - API client encodes city input and supplies an abort signal
+  ---
+  duration_ms: 0.506605
+  type: 'test'
+  ...
+# Subtest: API client returns structured errors and handles non-JSON failure bodies
+ok 58 - API client returns structured errors and handles non-JSON failure bodies
+  ---
+  duration_ms: 0.771653
+  type: 'test'
+  ...
+# Subtest: all AI client methods send JSON to their intended endpoints
+ok 59 - all AI client methods send JSON to their intended endpoints
+  ---
+  duration_ms: 1.229305
+  type: 'test'
+  ...
+# Subtest: air quality client preserves coordinates and encodes location labels
+ok 60 - air quality client preserves coordinates and encodes location labels
+  ---
+  duration_ms: 0.41525
+  type: 'test'
+  ...
+# Subtest: city mention detection recognizes aliases and word boundaries
+ok 61 - city mention detection recognizes aliases and word boundaries
+  ---
+  duration_ms: 26.975945
+  type: 'test'
+  ...
+# Subtest: extracted routine fallback retains nine distinct slots and labeled provenance
+ok 62 - extracted routine fallback retains nine distinct slots and labeled provenance
+  ---
+  duration_ms: 1.321832
+  type: 'test'
+  ...
+# Subtest: AI context uses active snapshot provenance and bounds user text
+ok 63 - AI context uses active snapshot provenance and bounds user text
+  ---
+  duration_ms: 0.981301
+  type: 'test'
+  ...
+1..63
+# tests 63
+# suites 0
+# pass 63
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 155.146698
+# start of coverage report
+# -----------------------------------------------------------------------------------------
+# file                     | line % | branch % | funcs % | uncovered lines
+# -----------------------------------------------------------------------------------------
+# ..                       |        |          |         | 
+#  aero3-test              |        |          |         | 
+#   server                 |        |          |         | 
+#    aiContext.js          | 100.00 |   100.00 |  100.00 | 
+#    aiOutput.js           | 100.00 |    91.67 |  100.00 | 
+#    airQualityService.js  |  95.93 |    63.64 |  100.00 | 19 28-29 154-157
+#    routineFallback.js    | 100.00 |    20.00 |  100.00 | 
+#    validation.js         | 100.00 |    94.03 |  100.00 | 
+#   src                    |        |          |         | 
+#    data                  |        |          |         | 
+#     demoScenario.js      | 100.00 |    94.74 |  100.00 | 
+#    lib                   |        |          |         | 
+#     api.js               | 100.00 |    91.30 |  100.00 | 
+#     aqi.js               | 100.00 |    95.12 |  100.00 | 
+#     calculators.js       |  96.40 |    73.77 |  100.00 | 101-102 112-113 115-116 118-119
+#     cityMention.js       | 100.00 |   100.00 |  100.00 | 
+#     forecast.js          |  85.19 |    62.50 |  100.00 | 4-10 46
+#     locationContext.js   | 100.00 |   100.00 |  100.00 | 
+#     transport.js         | 100.00 |   100.00 |  100.00 | 
+# -----------------------------------------------------------------------------------------
+# all files                |  98.18 |    80.05 |  100.00 | 
+# -----------------------------------------------------------------------------------------
+# end of coverage report

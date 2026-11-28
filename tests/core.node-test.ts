@@ -83,3 +83,68 @@ test('geocoding short query avoids network; encoded query normalizes optional fi
   let calls=0; t.mock.method(globalThis,'fetch',async(url:RequestInfo|URL)=>{calls++;assert.match(String(url),/name=New%20Delhi/);return Response.json({results:[{id:1,name:'New Delhi',latitude:28.6,longitude:77.2}]});});
   assert.deepEqual(await searchLocations(' '),[]);assert.equal(calls,0);assert.deepEqual(await searchLocations(' New Delhi '),[{id:1,name:'New Delhi',admin1:'',country:'',latitude:28.6,longitude:77.2}]);
 });
+
+// Verify the shared browser transport against deterministic HTTP responses.
+test('API client encodes city input and supplies an abort signal', async t => {
+  const { searchCityLocations } = await import('../src/lib/api.ts');
+  t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(String(url), '/api/geocode?q=New%20Delhi%20%26%20NCR');
+    assert.ok(init?.signal);
+    return Response.json({ results: [] });
+  });
+  assert.deepEqual(await searchCityLocations('New Delhi & NCR'), []);
+});
+test('API client returns structured errors and handles non-JSON failure bodies', async t => {
+  const { checkApiHealth } = await import('../src/lib/api.ts');
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'Temporarily unavailable' }, { status: 503 }));
+  await assert.rejects(checkApiHealth(), /Temporarily unavailable/);
+  mock.mock.mockImplementation(async () => new Response('Unavailable', { status: 502 }));
+  await assert.rejects(checkApiHealth(), /HTTP 502/);
+});
+test('all AI client methods send JSON to their intended endpoints', async t => {
+  const api = await import('../src/lib/api.ts');
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+    calls.push(String(url));
+    assert.equal(init?.method, 'POST');
+    assert.deepEqual(init?.headers, { 'Content-Type': 'application/json' });
+    assert.equal(JSON.parse(String(init?.body)).profile.city, profile.city);
+    return Response.json({});
+  });
+  await api.requestAiRoutine({profile,snapshot});
+  await api.requestSimulationInterpretation({profile,simulation:simulate()});
+  await api.sendAssistantMessage({profile,snapshot,question:'hello',history:[]});
+  await api.requestDailyBriefing({profile,snapshot});
+  assert.deepEqual(calls,['/api/ai/routine','/api/ai/interpret-simulation','/api/ai/chat','/api/ai/briefing']);
+});
+test('air quality client preserves coordinates and encodes location labels', async t => {
+  const { fetchAirQualitySnapshot } = await import('../src/lib/api.ts');
+  t.mock.method(globalThis,'fetch',async (url: RequestInfo | URL) => {
+    assert.equal(String(url),'/api/air-quality?lat=0&lon=-12.5&city=A%20%26%20B&country=India');
+    return Response.json(snapshot);
+  });
+  assert.equal((await fetchAirQualitySnapshot({latitude:0,longitude:-12.5,city:'A & B',country:'India'})).locationName,snapshot.locationName);
+});
+test('city mention detection recognizes aliases and word boundaries', async () => {
+  const { detectLocationMismatch } = await import('../src/lib/cityMention.ts');
+  assert.equal(detectLocationMismatch('I live in Bengaluru', 'Bangalore'), null);
+  assert.equal(detectLocationMismatch('I live in Gurgaon', 'Gurugram'), null);
+  assert.equal(detectLocationMismatch('Compare Agra air quality', 'New Delhi'), 'agra');
+  assert.equal(detectLocationMismatch('My commute is aggravating', 'New Delhi'), null);
+});
+test('extracted routine fallback retains nine distinct slots and labeled provenance', async () => {
+  const { buildRuleBasedRoutine } = await import('../server/routineFallback.ts');
+  const plan = buildRuleBasedRoutine(profile, snapshot);
+  assert.equal(plan.aiMode, 'rule-based-demo');
+  assert.equal(plan.slots.length, 9);
+  assert.equal(new Set(plan.slots.map(slot => slot.id)).size, 9);
+  assert.ok(validRoutineOutput(plan));
+});
+test('AI context uses active snapshot provenance and bounds user text', async () => {
+  const { buildSafeContextSummary, sanitizeUserText } = await import('../server/aiContext.ts');
+  const context = buildSafeContextSummary(profile, snapshot);
+  assert.equal(context.city, snapshot.locationName);
+  assert.equal(context.dataProvenance, snapshot.provenance);
+  assert.equal(context.pm25UgM3, snapshot.pollutants.pm25);
+  assert.equal(sanitizeUserText('<hello>', 3), 'hel');
+});

@@ -24,6 +24,17 @@ beforeAll(async () => {
 afterAll(async () => { if(server) await new Promise<void>(resolve=>server.close(()=>resolve())); vi.unstubAllEnvs(); });
 describe('Express API contract',()=>{
   it('reports health without exposing credentials and disables caching',async()=>{const response=await fetch(base+'/api/health');expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toBe('no-store');expect(await response.json()).toMatchObject({ok:true,aiConfigured:false,model:'rule-based-demo'});});
+  it('sets security headers and rejects oversized or repeated geocoding queries', async () => {
+    const health = await fetch(base + '/api/health');
+    expect(health.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(health.headers.get('referrer-policy')).toBe('no-referrer');
+    for (const query of ['q=' + 'a'.repeat(121), 'q=Delhi&q=Agra']) {
+      expect((await fetch(base + '/api/geocode?' + query)).status).toBe(400);
+    }
+  });
+  it('rejects excessively long routine focus text', async () => {
+    expect((await post('/api/ai/routine', { profile, snapshot, focusNote: 'x'.repeat(1001) })).status).toBe(400);
+  });
   it('returns JSON 404 for unknown API route',async()=>{const response=await fetch(base+'/api/missing');expect(response.status).toBe(404);expect(await response.json()).toEqual({error:'API endpoint not found'});});
   it('handles empty and valid location search',async()=>{expect(await (await fetch(base+'/api/geocode?q=a')).json()).toEqual({results:[]});expect(await (await fetch(base+'/api/geocode?q=Dehradun')).json()).toMatchObject({results:[{name:'Dehradun'}]});});
   it.each(['lat=&lon=77','lat=91&lon=77','lat=28&lon=181','lat=28&lon=NaN','lon=77'])('rejects invalid coordinates %s',async query=>{expect((await fetch(base+'/api/air-quality?'+query)).status).toBe(400);});

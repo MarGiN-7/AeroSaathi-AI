@@ -31,6 +31,8 @@ app.disable('x-powered-by');
 app.use(cors());
 app.use('/api', (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
 app.use(express.json({ limit: '1mb' }));
@@ -58,7 +60,12 @@ app.get('/api/health', (_req, res) => {
 
 app.get('/api/geocode', async (req, res) => {
   try {
-    const query = String(req.query.q || '').trim();
+    const raw = req.query.q;
+    if (raw !== undefined && (typeof raw !== 'string' || raw.length > 120)) {
+      res.status(400).json({ error: 'Location query must be a string of at most 120 characters.' });
+      return;
+    }
+    const query = (raw || '').trim();
 
     if (query.length < 2) {
       res.json({ results: [] });
@@ -139,8 +146,8 @@ app.post('/api/ai/routine', async (req, res) => {
       return;
     }
 
-    if (focusNote !== undefined && typeof focusNote !== 'string') {
-      res.status(400).json({ error: 'focusNote must be a string.' });
+    if (focusNote !== undefined && (typeof focusNote !== 'string' || focusNote.length > 1000)) {
+      res.status(400).json({ error: 'focusNote must be a string of at most 1000 characters.' });
       return;
     }
 

@@ -49,7 +49,7 @@ function validHistory(value) {
   return Array.isArray(value) && value.length <= 100 && value.every((message) => isRecord(message) && (message.role === "user" || message.role === "assistant") && isText(message.content, 3e4));
 }
 
-// src/lib/calculators.ts
+// src/lib/aqi.ts
 var CPCB_BREAKPOINTS = {
   pm25: [
     { cLow: 0, cHigh: 30, iLow: 0, iHigh: 50 },
@@ -184,6 +184,8 @@ function calculateUsEpaAqiFromPm25(pm25) {
     category: getUsEpaCategory(aqi)
   };
 }
+
+// src/lib/forecast.ts
 function findBestOutdoorWindows(hourly) {
   const next24 = hourly.slice(0, 24);
   if (next24.length < 2) {
@@ -381,71 +383,7 @@ async function fetchLiveAirQuality(params) {
 // server/aiService.ts
 import { GoogleGenAI, Type } from "@google/genai";
 
-// server/aiOutput.ts
-var slotIds = ["morning", "exercise", "school_commute", "work_commute", "household_chores", "indoor_ventilation", "shopping", "evening_activities", "sleep_prep"];
-var slotFields = ["title", "originalTime", "originalActivity", "optimizedTime", "optimizedActivity", "whatToDo", "whyRelevant", "alternative", "expectedBenefit", "uncertaintyAndSafety"];
-function validRoutineOutput(value) {
-  if (!isRecord(value) || !isText(value.headline) || !isText(value.summary) || !isText(value.safetyDisclaimer)) return false;
-  const slots = value.slots;
-  if (!Array.isArray(slots) || slots.length !== slotIds.length) return false;
-  const ids = /* @__PURE__ */ new Set();
-  for (const slot of slots) {
-    if (!isRecord(slot) || typeof slot.id !== "string" || !slotIds.includes(slot.id) || ids.has(slot.id) || !slotFields.every((key) => isText(slot[key])) || !["personal_exposure", "emissions", "both"].includes(String(slot.impactDomain))) return false;
-    ids.add(slot.id);
-  }
-  return true;
-}
-function validBriefingOutput(value) {
-  if (!isRecord(value)) return false;
-  return ["headline", "conditionsSummary", "keyConcern", "commuteRecommendation", "potentialBenefits"].every((key) => isText(value[key])) && ["activityChanges", "familyPrecautions", "threePracticalActions"].every((key) => {
-    const items = value[key];
-    return Array.isArray(items) && items.length > 0 && items.length <= 12 && items.every((item) => isText(item));
-  });
-}
-
-// server/aiService.ts
-var DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-var FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || DEFAULT_MODEL;
-var MAX_RETRIES = 2;
-function isAiConfigured() {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  return Boolean(key && key.length > 10);
-}
-function getActiveModelName() {
-  return DEFAULT_MODEL;
-}
-function getClient() {
-  if (!isAiConfigured()) return null;
-  return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY.trim() });
-}
-async function generateWithRetry(client, params, retries = MAX_RETRIES) {
-  let lastErr;
-  let model = params.model;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const response = await client.models.generateContent({ ...params, model });
-      const text = response.text?.trim();
-      if (!text) throw new Error("Empty Gemini response");
-      return { text, modelUsed: model };
-    } catch (err) {
-      lastErr = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const isTransient = msg.includes("503") || msg.includes("overloaded") || msg.includes("UNAVAILABLE") || msg.includes("429");
-      if (isTransient && attempt < retries) {
-        if (attempt === 0 && FALLBACK_MODEL !== model) {
-          console.warn(`[AeroSaathi] Gemini ${model} transient error (attempt ${attempt + 1}), retrying with ${FALLBACK_MODEL}...`);
-          model = FALLBACK_MODEL;
-        } else {
-          console.warn(`[AeroSaathi] Gemini transient error (attempt ${attempt + 1}), retrying...`);
-          await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
-        }
-      } else {
-        break;
-      }
-    }
-  }
-  throw lastErr;
-}
+// server/aiContext.ts
 function sanitizeUserText(input, maxLen = 800) {
   return input.replace(/[<>]/g, "").replace(/ignore\s+previous\s+instructions/gi, "[filtered]").slice(0, maxLen).trim();
 }
@@ -479,6 +417,8 @@ function buildSafeContextSummary(profile, snapshot) {
     peakAvoidMaxPm25: snapshot.recommendedWindows.peakAvoidMaxPm25
   };
 }
+
+// server/routineFallback.ts
 function buildRuleBasedRoutine(profile, snapshot) {
   const highSmog = snapshot.cpcb.aqi > 200;
   const bestWin = snapshot.recommendedWindows.bestWindowLabel;
@@ -621,6 +561,72 @@ function buildRuleBasedRoutine(profile, snapshot) {
     slots,
     safetyDisclaimer: "Recommendations provide general exposure-reduction and sustainability guidance based on modeled forecasts. They do not guarantee protection against pollution and do not replace medical advice."
   };
+}
+
+// server/aiOutput.ts
+var slotIds = ["morning", "exercise", "school_commute", "work_commute", "household_chores", "indoor_ventilation", "shopping", "evening_activities", "sleep_prep"];
+var slotFields = ["title", "originalTime", "originalActivity", "optimizedTime", "optimizedActivity", "whatToDo", "whyRelevant", "alternative", "expectedBenefit", "uncertaintyAndSafety"];
+function validRoutineOutput(value) {
+  if (!isRecord(value) || !isText(value.headline) || !isText(value.summary) || !isText(value.safetyDisclaimer)) return false;
+  const slots = value.slots;
+  if (!Array.isArray(slots) || slots.length !== slotIds.length) return false;
+  const ids = /* @__PURE__ */ new Set();
+  for (const slot of slots) {
+    if (!isRecord(slot) || typeof slot.id !== "string" || !slotIds.includes(slot.id) || ids.has(slot.id) || !slotFields.every((key) => isText(slot[key])) || !["personal_exposure", "emissions", "both"].includes(String(slot.impactDomain))) return false;
+    ids.add(slot.id);
+  }
+  return true;
+}
+function validBriefingOutput(value) {
+  if (!isRecord(value)) return false;
+  return ["headline", "conditionsSummary", "keyConcern", "commuteRecommendation", "potentialBenefits"].every((key) => isText(value[key])) && ["activityChanges", "familyPrecautions", "threePracticalActions"].every((key) => {
+    const items = value[key];
+    return Array.isArray(items) && items.length > 0 && items.length <= 12 && items.every((item) => isText(item));
+  });
+}
+
+// server/aiService.ts
+var DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+var FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || DEFAULT_MODEL;
+var MAX_RETRIES = 2;
+function isAiConfigured() {
+  const key = process.env.GEMINI_API_KEY?.trim();
+  return Boolean(key && key.length > 10);
+}
+function getActiveModelName() {
+  return DEFAULT_MODEL;
+}
+function getClient() {
+  if (!isAiConfigured()) return null;
+  return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY.trim() });
+}
+async function generateWithRetry(client, params, retries = MAX_RETRIES) {
+  let lastErr;
+  let model = params.model;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const response = await client.models.generateContent({ ...params, model });
+      const text = response.text?.trim();
+      if (!text) throw new Error("Empty Gemini response");
+      return { text, modelUsed: model };
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient = msg.includes("503") || msg.includes("overloaded") || msg.includes("UNAVAILABLE") || msg.includes("429");
+      if (isTransient && attempt < retries) {
+        if (attempt === 0 && FALLBACK_MODEL !== model) {
+          console.warn(`[AeroSaathi] Gemini ${model} transient error (attempt ${attempt + 1}), retrying with ${FALLBACK_MODEL}...`);
+          model = FALLBACK_MODEL;
+        } else {
+          console.warn(`[AeroSaathi] Gemini transient error (attempt ${attempt + 1}), retrying...`);
+          await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+        }
+      } else {
+        break;
+      }
+    }
+  }
+  throw lastErr;
 }
 async function generateAiRoutine(profile, snapshot, focusNote) {
   const fallback = buildRuleBasedRoutine(profile, snapshot);
@@ -937,6 +943,8 @@ app.disable("x-powered-by");
 app.use(cors());
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
   next();
 });
 app.use(express.json({ limit: "1mb" }));
@@ -952,7 +960,12 @@ app.get("/api/health", (_req, res) => {
 });
 app.get("/api/geocode", async (req, res) => {
   try {
-    const query = String(req.query.q || "").trim();
+    const raw = req.query.q;
+    if (raw !== void 0 && (typeof raw !== "string" || raw.length > 120)) {
+      res.status(400).json({ error: "Location query must be a string of at most 120 characters." });
+      return;
+    }
+    const query = (raw || "").trim();
     if (query.length < 2) {
       res.json({ results: [] });
       return;
@@ -1001,8 +1014,8 @@ app.post("/api/ai/routine", async (req, res) => {
       });
       return;
     }
-    if (focusNote !== void 0 && typeof focusNote !== "string") {
-      res.status(400).json({ error: "focusNote must be a string." });
+    if (focusNote !== void 0 && (typeof focusNote !== "string" || focusNote.length > 1e3)) {
+      res.status(400).json({ error: "focusNote must be a string of at most 1000 characters." });
       return;
     }
     const plan = await generateAiRoutine(

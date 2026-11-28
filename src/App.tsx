@@ -80,7 +80,7 @@ export const App: React.FC = () => {
   const [briefing, setBriefing] = useState<DailyBriefingData | null>(null);
 
   const [simInputs, setSimInputs] = useState<SimulationInputs>({
-    travelDistanceKm: profile.commuteDistanceKm || 12,
+    travelDistanceKm: profile.commuteDistanceKm ?? 12,
     baselineMode: profile.preferredTransport || 'private_car',
     alternativeMode: 'public_transit',
     departureHour: 8,
@@ -97,6 +97,11 @@ export const App: React.FC = () => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
+  // The interface is bilingual; assistive technology must know the selected language.
+  useEffect(() => {
+    document.documentElement.lang = profile.language;
+  }, [profile.language]);
+
   // Check API health once on mount
   useEffect(() => {
     checkApiHealth()
@@ -105,9 +110,14 @@ export const App: React.FC = () => {
   }, []);
 
   const requestGeneration = useRef(0);
+  const routineGeneration = useRef(0);
   const refreshLiveSnapshot = useCallback(
     async (targetProfile: UserProfile) => {
       const generation = ++requestGeneration.current;
+      routineGeneration.current++;
+      setRoutinePlan(null);
+      setBriefing(null);
+      setLoadingRoutine(false);
       setLoadingAq(true);
       setAqError(null);
       try {
@@ -145,7 +155,6 @@ export const App: React.FC = () => {
     [simInputs, snapshot.hourlyForecast]
   );
 
-  const routineGeneration = useRef(0);
   const loadRoutine = useCallback(
     async (focusNote?: string) => {
       if (!isSnapshotForProfile(profile, snapshot)) return;
@@ -209,6 +218,10 @@ export const App: React.FC = () => {
       baselineMode: next.preferredTransport,
       hasHepaPurifier: next.hasAirPurifier,
     }));
+    if (!fetchLive || next.isDemoHousehold) {
+      requestGeneration.current++;
+      setLoadingAq(false);
+    }
     if (fetchLive && !next.isDemoHousehold) {
       refreshLiveSnapshot(next);
     }

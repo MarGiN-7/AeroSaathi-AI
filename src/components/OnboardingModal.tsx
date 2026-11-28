@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Compass,
@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { PRESET_CITIES } from '../data/demoScenario';
-import { searchCityLocations } from '../lib/api';
+import { searchCityLocations, type CityLocation } from '../lib/api';
 import type {
   AgeGroup,
   SensitiveGroup,
@@ -36,18 +36,38 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState<UserProfile>(profile);
   const [cityQuery, setCityQuery] = useState(profile.city);
-  const [searchResults, setSearchResults] = useState<
-    Array<{
-      id: number;
-      name: string;
-      admin1: string;
-      country: string;
-      latitude: number;
-      longitude: number;
-    }>
-  >([]);
+  const [searchResults, setSearchResults] = useState<CityLocation[]>([]);
   const [searching, setSearching] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string>('');
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); return; }
+      if (event.key !== 'Tab') return;
+      const elements = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]'));
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (!first || !last) { event.preventDefault(); return; }
+      if (event.shiftKey && (document.activeElement === first || !elements.includes(document.activeElement as HTMLElement))) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !elements.includes(document.activeElement as HTMLElement))) {
+        event.preventDefault(); first.focus();
+      }
+    };
+    dialog.addEventListener('keydown', onKey);
+    return () => {
+      dialog.removeEventListener('keydown', onKey);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -119,6 +139,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="onboarding-title"
@@ -195,7 +217,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             </div>
 
             {geoStatus && (
-              <p className="text-xs text-amber-700 dark:text-amber-300">{geoStatus}</p>
+              <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{geoStatus}</p>
             )}
 
             {searchResults.length > 0 && (
