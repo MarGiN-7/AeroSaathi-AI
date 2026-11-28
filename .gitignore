@@ -9,3 +9,4 @@ coverage/
 *.zip
 *.pem
 *.key
+.vercel/
