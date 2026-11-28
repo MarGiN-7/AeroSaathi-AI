@@ -1,0 +1,16 @@
+{
+  "name": "AeroSaathi AI",
+  "short_name": "AeroSaathi",
+  "description": "Breathe smarter. Live cleaner. Act together. Personalized urban air quality & winter smog assistant.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F6F2",
+  "theme_color": "#0F3D2E",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
