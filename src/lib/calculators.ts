@@ -147,14 +147,16 @@ export function calculateCpcbNaqi(pollutants: PollutantReadings): {
 
 /**
  * US EPA 2024 Revised PM2.5 AQI Breakpoints (ug/m3 -> AQI 0-500).
+ * Source: https://aqs.epa.gov/aqsweb/documents/codetables/aqi_breakpoints.html
+ * The app caps display at 500; hourly modeled inputs are not official daily AQI.
  */
 const US_EPA_PM25_BREAKPOINTS: Breakpoint[] = [
   { cLow: 0, cHigh: 9.0, iLow: 0, iHigh: 50 },
-  { cLow: 9.01, cHigh: 35.4, iLow: 51, iHigh: 100 },
-  { cLow: 35.41, cHigh: 55.4, iLow: 101, iHigh: 150 },
-  { cLow: 55.41, cHigh: 125.4, iLow: 151, iHigh: 200 },
-  { cLow: 125.41, cHigh: 225.4, iLow: 201, iHigh: 300 },
-  { cLow: 225.41, cHigh: 500.4, iLow: 301, iHigh: 500 },
+  { cLow: 9.1, cHigh: 35.4, iLow: 51, iHigh: 100 },
+  { cLow: 35.5, cHigh: 55.4, iLow: 101, iHigh: 150 },
+  { cLow: 55.5, cHigh: 125.4, iLow: 151, iHigh: 200 },
+  { cLow: 125.5, cHigh: 225.4, iLow: 201, iHigh: 300 },
+  { cLow: 225.5, cHigh: 325.4, iLow: 301, iHigh: 500 },
 ];
 
 export function getUsEpaCategory(aqi: number): UsEpaCategory {
@@ -519,7 +521,7 @@ export function runWhatIfSimulation(
   }
   if (inputs.ventilationSchedule === 'closed_sealed') {
     warnings.push(
-      'Keeping windows continuously sealed lowers outdoor PM2.5 infiltration, but can elevate indoor CO₂ and cooking pollutants. Briefly ventilate during the cleanest midday window and always run kitchen exhaust.'
+      'Keeping windows continuously sealed lowers outdoor PM2.5 infiltration, but can elevate indoor CO₂ and cooking pollutants. Assess indoor and outdoor conditions before ventilating; even the lowest-pollution window can be unhealthy. Maintain necessary ventilation and use appropriate kitchen exhaust.'
     );
   }
 

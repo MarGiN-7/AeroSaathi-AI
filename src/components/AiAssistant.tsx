@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { AlertTriangle, Bot, MapPin, Send, ShieldCheck, Sparkles, User } from 'lucide-react';
 import { sendAssistantMessage } from '../lib/api';
+import { isSnapshotForProfile } from '../lib/locationContext';
 import type {
   AirQualitySnapshot,
   ChatMessage,
@@ -24,7 +25,7 @@ const STARTER_PROMPTS = [
   'How can I reduce exposure without buying an expensive air purifier?',
   'Is cycling better than taking a car during today\u2019s smog?',
   'How much CO\u2082 might my family avoid by changing our commute?',
-  '\u0915\u094d\u092f\u093e \u0906\u091c \u092c\u091a\u094d\u091a\u094b\u0902 \u0915\u094b \u092c\u093e\u0939\u0930 \u062f\u0947\u0928\u093e \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u062a \u0939\u0948? (Hindi)',
+  '\u0915\u094d\u092f\u093e \u0906\u091c \u092c\u091a\u094d\u091a\u094b\u0902 \u0915\u094b \u092c\u093e\u0939\u0930 \u0926\u0947\u0928\u093e \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u062a \u0939\u0948? (Hindi)',
 ];
 
 /** Detect if user question mentions a city different from the active profile city */
@@ -35,7 +36,7 @@ function detectLocationMismatch(question: string, profileCity: string): string |
     'agra', 'delhi', 'mumbai', 'bangalore', 'kolkata', 'chennai',
     'hyderabad', 'pune', 'jaipur', 'lucknow', 'kanpur', 'nagpur',
     'patna', 'varanasi', 'surat', 'ahmedabad', 'noida', 'gurgaon',
-    'faridabad', 'meerut', 'chandigarh', 'bhopal', 'indore',
+    'faridabad', 'meerut', 'chandigarh', 'bhopal', 'indore', 'dehradun', 'bengaluru', 'gurugram',
   ];
   for (const c of knownCities) {
     if (new RegExp(`\\b${c}\\b`, "i").test(q) && !city.includes(c)) return c;
@@ -138,12 +139,13 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
 
   // Scroll to bottom whenever messages change
   useEffect(() => {
-   bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });  }, [messages, sending]);
+   bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+  }, [messages, sending]);
 
   const handleSend = async (textOverride?: string, confirmed = false) => {
     const q = (textOverride ?? input).trim();
     if (!q || sending) return;
-    if (profile.city.toLowerCase() !== snapshot.locationName.toLowerCase()) {
+    if (!isSnapshotForProfile(profile, snapshot)) {
       setMessages(prev => [...prev, { id: `location-${Date.now()}`, role: 'assistant', timestamp: new Date().toISOString(), content: `Your profile is ${profile.city}, but available data is for ${snapshot.locationName}. Refresh the forecast or select the explicit demo before asking for local advice.` }]);
       return;
     }
@@ -171,7 +173,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
     try {
       const reply = await sendAssistantMessage({
         question: q,
-        history: nextHistory,
+        history: messages.slice(-6),
         profile,
         snapshot,
         simulation,

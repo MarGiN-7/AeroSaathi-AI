@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEMO_HOUSEHOLD_PROFILE,
   buildDemoWinterSmogSnapshot,
@@ -11,6 +11,7 @@ import {
   requestDailyBriefing,
 } from './lib/api';
 import { runWhatIfSimulation } from './lib/calculators';
+import { isSnapshotForProfile } from './lib/locationContext';
 import type {
   AirQualitySnapshot,
   AppLanguage,
@@ -103,8 +104,10 @@ export const App: React.FC = () => {
       .catch(() => setAiConfigured(false));
   }, []);
 
+  const requestGeneration = useRef(0);
   const refreshLiveSnapshot = useCallback(
     async (targetProfile: UserProfile) => {
+      const generation = ++requestGeneration.current;
       setLoadingAq(true);
       setAqError(null);
       try {
@@ -114,8 +117,9 @@ export const App: React.FC = () => {
           city: targetProfile.city,
           country: targetProfile.regionLabel,
         });
-        setSnapshot(data);
+        if (generation === requestGeneration.current) setSnapshot(data);
       } catch (err) {
+        if (generation !== requestGeneration.current) return;
         setAqError(
           err instanceof Error
             ? `${err.message}. Showing clearly labeled demonstration scenario.`
@@ -123,7 +127,7 @@ export const App: React.FC = () => {
         );
         setSnapshot(buildDemoWinterSmogSnapshot());
       } finally {
-        setLoadingAq(false);
+        if (generation === requestGeneration.current) setLoadingAq(false);
       }
     },
     []
@@ -141,33 +145,45 @@ export const App: React.FC = () => {
     [simInputs, snapshot.hourlyForecast]
   );
 
+  const routineGeneration = useRef(0);
   const loadRoutine = useCallback(
     async (focusNote?: string) => {
+      if (!isSnapshotForProfile(profile, snapshot)) return;
+      const generation = ++routineGeneration.current;
       setLoadingRoutine(true);
       try {
         const plan = await requestAiRoutine({ profile, snapshot, focusNote });
-        setRoutinePlan(plan);
+        if (generation === routineGeneration.current) setRoutinePlan(plan);
       } catch {
         // Ignore transient UI error; retry available
       } finally {
-        setLoadingRoutine(false);
+        if (generation === routineGeneration.current) setLoadingRoutine(false);
       }
     },
     [profile, snapshot]
   );
 
+  const contextMatches = isSnapshotForProfile(profile, snapshot);
   useEffect(() => {
-    if (activeSection === "planner" && !loadingAq && profile.city.toLowerCase() === snapshot.locationName.toLowerCase()) loadRoutine();
-  }, [activeSection, loadRoutine, loadingAq, profile.city, snapshot.locationName]);
+    if (activeSection === "planner" && !loadingAq && contextMatches) loadRoutine();
+  }, [activeSection, loadRoutine, loadingAq, contextMatches]);
 
   useEffect(() => {
-    if (activeSection !== "community" || loadingAq || profile.city.toLowerCase() !== snapshot.locationName.toLowerCase()) return;
+    if (activeSection !== "community" || loadingAq || !contextMatches) return;
+    let active = true;
     requestDailyBriefing({ profile, snapshot, simulation: simulationResult })
-      .then(setBriefing)
+      .then((value) => { if (active) setBriefing(value); })
       .catch(() => undefined);
-  }, [activeSection, snapshot, profile, loadingAq]);
+    return () => { active = false; };
+  }, [activeSection, snapshot, profile, loadingAq, contextMatches]);
 
   const handleLoadJudgeDemo = () => {
+    requestGeneration.current++;
+    routineGeneration.current++;
+    setLoadingRoutine(false);
+    setLoadingAq(false);
+    setRoutinePlan(null);
+    setBriefing(null);
     setProfile(DEMO_HOUSEHOLD_PROFILE);
     setSimInputs((prev) => ({
       ...prev,
@@ -182,6 +198,8 @@ export const App: React.FC = () => {
   };
 
   const handleSaveProfile = (next: UserProfile, fetchLive: boolean) => {
+    routineGeneration.current++;
+    setLoadingRoutine(false);
     setRoutinePlan(null);
     setBriefing(null);
     setProfile(next);
@@ -201,6 +219,14 @@ export const App: React.FC = () => {
   };
 
   const handleResetProfile = () => {
+    requestGeneration.current++;
+    routineGeneration.current++;
+    setLoadingRoutine(false);
+    setLoadingAq(false);
+    setSnapshot(buildDemoWinterSmogSnapshot());
+    setRoutinePlan(null);
+    setBriefing(null);
+    setAqError(null);
     window.localStorage.removeItem('aerosaathi_profile_v1');
     window.localStorage.removeItem('aerosaathi_community_v1');
     setProfile(DEMO_HOUSEHOLD_PROFILE);
@@ -282,7 +308,7 @@ export const App: React.FC = () => {
 
       {activeSection === 'assistant' && (
         <AiAssistant
-          key={`${profile.city}-${snapshot.locationName}-${profile.language}`}
+          key={`${profile.city}-${profile.latitude}-${profile.longitude}-${snapshot.locationName}-${profile.language}`}
           profile={profile}
           snapshot={snapshot}
           simulation={simulationResult}

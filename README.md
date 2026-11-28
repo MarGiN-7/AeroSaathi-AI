@@ -4,6 +4,8 @@
 
 AeroSaathi AI is a GenAI-powered urban air quality and winter smog assistant that transforms complex environmental data into personalized, explainable, everyday decisions for families, commuters, and communities—with particular relevance to Indian cities facing severe winter smog and full global extensibility.
 
+**Live demo:** https://aerosaathi-ai-one.vercel.app
+
 ---
 
 ## Five Core Questions Answered
@@ -19,10 +21,10 @@ AeroSaathi AI is a GenAI-powered urban air quality and winter smog assistant tha
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, Framer Motion, Recharts
-- **Backend:** Node.js, Express (`server/index.ts`) keeping `GEMINI_API_KEY` strictly server-side
-- **Generative AI:** Google Gemini API via `@google/genai` (`gemini-2.5-flash`) with structured JSON outputs + transparent Rule-Based Demonstration fallback when no key is set
+- **Backend:** Node.js, Express (`server/app.ts`, with local startup in `server/index.ts`) keeping `GEMINI_API_KEY` strictly server-side
+- **Generative AI:** Google Gemini API via `@google/genai` (`gemini-3.5-flash-lite`) with structured JSON outputs + transparent Rule-Based Demonstration fallback when no key is set
 - **Environmental Data:** Open-Meteo Air Quality API, Open-Meteo Weather Forecast API, Open-Meteo Geocoding API
-- **Testing:** Vitest (`src/lib/calculators.test.ts`)
+- **Testing:** Vitest (UI workflow, environmental calculators, real HTTP API contracts and mocked Gemini failure modes) plus a dependency-free Node regression suite in `tests/core.node-test.ts`
 - **Offline / PWA:** `public/manifest.json` + `public/sw.js` + local browser persistence (`localStorage`)
 
 ---
@@ -42,7 +44,7 @@ cp .env.example .env
 Edit `.env` to add your Gemini API key if desired:
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 PORT=8787
 ```
 > **Note:** If `GEMINI_API_KEY` is omitted, AeroSaathi AI automatically operates in clearly labeled **Rule-Based Demonstration Mode** and never disguises templated responses as live LLM output.
@@ -56,9 +58,7 @@ npm run dev
 
 ### 4. Run Tests, Typecheck & Production Build
 ```bash
-npm run lint
-npm test
-npm run build
+npm run verify
 ```
 
 ### 5. Production Start / Deployment
@@ -66,7 +66,21 @@ After `npm run build`, Express serves both `/api/*` and the compiled `dist/` fro
 ```bash
 npm start
 ```
-Set `GEMINI_API_KEY` and `PORT` as server environment variables on Render, Railway, Fly.io, Cloud Run, or any Node.js 20+ host.
+For the existing Vercel project, the React frontend is served from `dist/` and the Express backend from the bundled `api/index.js`. Node.js 24 is recommended for this locked dependency set. Never commit `.env` or `.env.local`.
+
+```bash
+npm run verify
+vercel --prod
+```
+
+`npm run verify` runs TypeScript checking, the full test suite, the Vite build and `npm run build:api`. Always regenerate `api/index.js` after backend changes, then commit it with the source. The production Gemini environment variables are managed separately in Vercel. Verify `/api/health` and a real assistant response after deployment; configuration alone is not proof of a successful generation.
+
+### Test strategy
+
+- `npm test`: Vitest plus the Node regression suite. No live provider calls or API credentials are needed by the automated tests.
+- `npm run test:core:coverage`: optional native Node coverage for the core regression suite, not a whole-application coverage measurement.
+- CI runs `npm ci`, the verification script and an npm dependency audit on pushes and pull requests.
+- See [second-attempt QA notes](./docs/SECOND_ATTEMPT_QA.md) for the verification record and remaining checks.
 
 ---
 
@@ -80,15 +94,17 @@ Set `GEMINI_API_KEY` and `PORT` as server environment variables on Render, Railw
 ## Innovation & Social Impact Summary
 
 - **Separates Exposure from Emissions:** Unlike generic AQI apps or carbon calculators, AeroSaathi explicitly distinguishes *personal PM2.5 exposure* from *greenhouse gas CO₂ savings*—warning users when a zero-CO₂ option (like morning cycling during CPCB AQI 350+) increases inhalation risk.
-- **Zero-Cost First Equity:** Indoor Air Coach prioritizes ₹0 interventions (timed midday cross-ventilation, wet mopping, kitchen exhaust, stopping indoor incense/coils) before paid hardware.
+- **Zero-Cost First Equity:** Indoor Air Coach prioritizes ₹0 interventions (ventilation decisions based on indoor and outdoor conditions, wet mopping, kitchen exhaust, stopping indoor incense/coils) before paid hardware.
 - **Deterministic Math + Explainable AI:** Quantitative claims come from auditable formulas and published India GHG Program (WRI India) / CPCB breakpoints, while Gemini handles personalization, bilingual English/Hindi communication, and trade-off explanation.
 
 ---
 
 ## Known Limitations
 
-- Open-Meteo provides modeled atmospheric grid concentrations rather than hyper-local street-corner regulatory monitors; hourly values differ from 24-hour CPCB regulatory averages.
+- Open-Meteo provides modeled atmospheric grid concentrations rather than hyper-local street-corner regulatory monitors; hourly modeled AQI-like values are not official regulatory daily AQI; US EPA display is capped at 500.
 - Exposure proxy (`µg·h/m³`) represents ambient concentration × duration × mode multiplier and is **not** a clinical estimate of inhaled or lung-deposited dose.
 - Indoor infiltration factors are modeled assumptions unless paired with physical indoor air sensors.
 - Commute comparisons are scenario estimates using urban speed benchmarks rather than live GPS traffic routing.
 - AeroSaathi AI provides general environmental guidance only and never diagnoses conditions or replaces medical care.
+
+- Public AI endpoints remain subject to Gemini quota and are not authenticated or distributed-rate-limited. Client-supplied contexts are structurally validated, not independently authenticated observations. Do not submit identifying or sensitive information.

@@ -1,9 +1,53 @@
 // server/index.ts
 import "dotenv/config";
-import express from "express";
-import cors from "cors";
+import express2 from "express";
 import path from "node:path";
 import fs from "node:fs";
+
+// server/app.ts
+import express from "express";
+import cors from "cors";
+
+// src/lib/locationContext.ts
+function isSnapshotForProfile(profile, snapshot) {
+  const normalize = (text) => text.trim().toLowerCase();
+  const coordinatesMatch = Math.abs(profile.latitude - snapshot.latitude) <= 11e-4 && Math.abs(profile.longitude - snapshot.longitude) <= 11e-4;
+  if (!coordinatesMatch) return false;
+  if (snapshot.provenance === "demo-scenario") {
+    return profile.isDemoHousehold && normalize(profile.city) === "new delhi";
+  }
+  return normalize(profile.city) === normalize(snapshot.locationName);
+}
+
+// server/validation.ts
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isText = (value, max = 2e3) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+var isNumber = (value, min = 0, max = Number.MAX_SAFE_INTEGER) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+var texts = (value, max = 20) => Array.isArray(value) && value.length <= max && value.every((item) => isText(item));
+var modes = ["walking", "cycling", "public_transit", "carpool", "private_car", "electric_vehicle", "remote_work"];
+var mode = (value) => typeof value === "string" && modes.includes(value);
+function parseCoordinate(value, limit) {
+  if (typeof value !== "string" || !value.trim()) return void 0;
+  const parsed = Number(value);
+  return isNumber(parsed, -limit, limit) ? parsed : void 0;
+}
+function validProfile(value) {
+  if (!isRecord(value)) return false;
+  return isText(value.city, 100) && typeof value.isDemoHousehold === "boolean" && isNumber(value.latitude, -90, 90) && isNumber(value.longitude, -180, 180) && isNumber(value.householdSize, 1, 12) && texts(value.ageGroups) && texts(value.sensitiveGroups) && isText(value.workSchoolStart, 20) && isText(value.workSchoolEnd, 20) && isNumber(value.commuteDistanceKm, 0, 80) && mode(value.preferredTransport) && isText(value.ventilationType, 50) && isText(value.cookingHabit, 50) && typeof value.hasAirPurifier === "boolean" && isNumber(value.monthlyBudgetINR) && (value.language === "en" || value.language === "hi");
+}
+function validSnapshot(value) {
+  if (!isRecord(value)) return false;
+  const { cpcb, usEpa, pollutants, weather, recommendedWindows } = value;
+  return isText(value.locationName, 200) && isNumber(value.latitude, -90, 90) && isNumber(value.longitude, -180, 180) && ["live-modeled", "cached-modeled", "demo-scenario"].includes(String(value.provenance)) && isRecord(cpcb) && isNumber(cpcb.aqi, 0, 500) && isText(cpcb.category, 80) && isText(cpcb.dominantPollutant, 40) && isRecord(usEpa) && isNumber(usEpa.aqi, 0, 500) && isRecord(pollutants) && isNumber(pollutants.pm25) && isNumber(pollutants.pm10) && isRecord(weather) && isNumber(weather.windSpeedKmh) && isNumber(weather.humidityPct, 0, 100) && isRecord(recommendedWindows) && isText(recommendedWindows.bestWindowLabel, 100) && isText(recommendedWindows.peakAvoidLabel, 100) && isNumber(recommendedWindows.bestWindowAvgPm25) && isNumber(recommendedWindows.peakAvoidMaxPm25);
+}
+function validSimulation(value) {
+  if (!isRecord(value)) return false;
+  const { inputs, deltas, warnings } = value;
+  return isRecord(inputs) && mode(inputs.baselineMode) && mode(inputs.alternativeMode) && isNumber(inputs.travelDistanceKm, 0, 80) && isNumber(inputs.participatingMembers, 1, 12) && isRecord(deltas) && ["exposureChangePct", "exposureChangeUgH", "co2AvoidedDailyKg", "co2AvoidedMonthlyKg"].every((key) => isNumber(deltas[key], -Number.MAX_SAFE_INTEGER)) && texts(warnings, 30);
+}
+function validHistory(value) {
+  return Array.isArray(value) && value.length <= 100 && value.every((message) => isRecord(message) && (message.role === "user" || message.role === "assistant") && isText(message.content, 3e4));
+}
 
 // src/lib/calculators.ts
 var CPCB_BREAKPOINTS = {
@@ -118,11 +162,11 @@ function calculateCpcbNaqi(pollutants) {
 }
 var US_EPA_PM25_BREAKPOINTS = [
   { cLow: 0, cHigh: 9, iLow: 0, iHigh: 50 },
-  { cLow: 9.01, cHigh: 35.4, iLow: 51, iHigh: 100 },
-  { cLow: 35.41, cHigh: 55.4, iLow: 101, iHigh: 150 },
-  { cLow: 55.41, cHigh: 125.4, iLow: 151, iHigh: 200 },
-  { cLow: 125.41, cHigh: 225.4, iLow: 201, iHigh: 300 },
-  { cLow: 225.41, cHigh: 500.4, iLow: 301, iHigh: 500 }
+  { cLow: 9.1, cHigh: 35.4, iLow: 51, iHigh: 100 },
+  { cLow: 35.5, cHigh: 55.4, iLow: 101, iHigh: 150 },
+  { cLow: 55.5, cHigh: 125.4, iLow: 151, iHigh: 200 },
+  { cLow: 125.5, cHigh: 225.4, iLow: 201, iHigh: 300 },
+  { cLow: 225.5, cHigh: 325.4, iLow: 301, iHigh: 500 }
 ];
 function getUsEpaCategory(aqi) {
   if (aqi <= 50) return "Good";
@@ -182,6 +226,8 @@ function findBestOutdoorWindows(hourly) {
 
 // server/airQualityService.ts
 var CACHE_TTL_MS = 10 * 60 * 1e3;
+var MAX_CACHE_ENTRIES = 128;
+var MAX_STALE_AGE_MS = 60 * 60 * 1e3;
 var snapshotCache = /* @__PURE__ */ new Map();
 function weatherCodeToLabel(code) {
   if (code === void 0) return "Observed atmospheric conditions";
@@ -218,9 +264,11 @@ async function fetchLiveAirQuality(params) {
   const cacheKey = `${lat},${lon}`;
   const cached = snapshotCache.get(cacheKey);
   const nowMs = Date.now();
+  const location = { locationName: params.locationName || `${lat}, ${lon}`, country: params.country || "" };
   if (cached && nowMs - cached.cachedAtMs < CACHE_TTL_MS) {
     return {
       ...cached.snapshot,
+      ...location,
       provenance: "cached-modeled"
     };
   }
@@ -239,7 +287,7 @@ async function fetchLiveAirQuality(params) {
     const aqJson = await aqResp.json();
     const wxJson = await wxResp.json();
     const cur = aqJson.current ?? {};
-    if (typeof cur.pm2_5 !== "number" || typeof cur.pm10 !== "number" || !Number.isFinite(cur.pm2_5) || !Number.isFinite(cur.pm10)) throw new Error("Current particulate data unavailable");
+    if (typeof cur.pm2_5 !== "number" || typeof cur.pm10 !== "number" || !Number.isFinite(cur.pm2_5) || !Number.isFinite(cur.pm10) || cur.pm2_5 < 0 || cur.pm10 < 0) throw new Error("Current particulate data unavailable");
     const pm25 = cur.pm2_5;
     const pm10 = cur.pm10;
     const no2 = cur.nitrogen_dioxide ?? null;
@@ -251,7 +299,7 @@ async function fetchLiveAirQuality(params) {
     const usEpa = calculateUsEpaAqiFromPm25(pm25);
     if (!cur.time) throw new Error("Current forecast timestamp unavailable");
     const times = aqJson.hourly?.time ?? [];
-    const hourlyForecast = times.map((isoTime, idx) => ({ isoTime, idx })).filter(({ isoTime, idx }) => isoTime >= (cur.time || "") && typeof aqJson.hourly?.pm2_5?.[idx] === "number" && typeof aqJson.hourly?.pm10?.[idx] === "number").slice(0, 48).map(({ isoTime, idx }, horizonIndex) => {
+    const hourlyForecast = times.map((isoTime, idx) => ({ isoTime, idx })).filter(({ isoTime, idx }) => isoTime >= (cur.time || "") && typeof aqJson.hourly?.pm2_5?.[idx] === "number" && Number.isFinite(aqJson.hourly.pm2_5[idx]) && (aqJson.hourly.pm2_5[idx] ?? -1) >= 0 && typeof aqJson.hourly?.pm10?.[idx] === "number" && Number.isFinite(aqJson.hourly.pm10[idx]) && (aqJson.hourly.pm10[idx] ?? -1) >= 0).slice(0, 48).map(({ isoTime, idx }, horizonIndex) => {
       const hPm25 = Number(aqJson.hourly?.pm2_5?.[idx] ?? pm25);
       const hPm10 = Number(aqJson.hourly?.pm10?.[idx] ?? pm10);
       const hNo2 = aqJson.hourly?.nitrogen_dioxide?.[idx] ?? null;
@@ -265,8 +313,8 @@ async function fetchLiveAirQuality(params) {
         coMgM3
       });
       const hUs = calculateUsEpaAqiFromPm25(hPm25);
-      const dt = new Date(isoTime);
-      const hourOfDay = Number.isNaN(dt.getTime()) ? idx % 24 : Number(isoTime.slice(11, 13)) || dt.getHours();
+      const localHour = Number(isoTime.slice(11, 13));
+      const hourOfDay = Number.isInteger(localHour) && localHour >= 0 && localHour <= 23 ? localHour : idx % 24;
       return {
         time: isoTime,
         hourLabel: `${String(hourOfDay).padStart(2, "0")}:00`,
@@ -305,17 +353,23 @@ async function fetchLiveAirQuality(params) {
       },
       usEpa: {
         ...usEpa,
-        note: "US EPA PM2.5 AQI (2024 breakpoints), shown independently from CPCB NAQI."
+        note: "US EPA PM2.5 breakpoints (2024), applied to hourly modeled data and capped at 500 for display; not official daily AQI."
       },
       hourlyForecast,
       recommendedWindows
     };
+    snapshotCache.delete(cacheKey);
+    if (snapshotCache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = snapshotCache.keys().next().value;
+      if (oldest !== void 0) snapshotCache.delete(oldest);
+    }
     snapshotCache.set(cacheKey, { snapshot, cachedAtMs: nowMs });
     return snapshot;
   } catch (err) {
-    if (cached) {
+    if (cached && nowMs - cached.cachedAtMs < MAX_STALE_AGE_MS) {
       return {
         ...cached.snapshot,
+        ...location,
         provenance: "cached-modeled",
         providerLabel: `${cached.snapshot.providerLabel} (Stale Cache Fallback)`
       };
@@ -326,6 +380,30 @@ async function fetchLiveAirQuality(params) {
 
 // server/aiService.ts
 import { GoogleGenAI, Type } from "@google/genai";
+
+// server/aiOutput.ts
+var slotIds = ["morning", "exercise", "school_commute", "work_commute", "household_chores", "indoor_ventilation", "shopping", "evening_activities", "sleep_prep"];
+var slotFields = ["title", "originalTime", "originalActivity", "optimizedTime", "optimizedActivity", "whatToDo", "whyRelevant", "alternative", "expectedBenefit", "uncertaintyAndSafety"];
+function validRoutineOutput(value) {
+  if (!isRecord(value) || !isText(value.headline) || !isText(value.summary) || !isText(value.safetyDisclaimer)) return false;
+  const slots = value.slots;
+  if (!Array.isArray(slots) || slots.length !== slotIds.length) return false;
+  const ids = /* @__PURE__ */ new Set();
+  for (const slot of slots) {
+    if (!isRecord(slot) || typeof slot.id !== "string" || !slotIds.includes(slot.id) || ids.has(slot.id) || !slotFields.every((key) => isText(slot[key])) || !["personal_exposure", "emissions", "both"].includes(String(slot.impactDomain))) return false;
+    ids.add(slot.id);
+  }
+  return true;
+}
+function validBriefingOutput(value) {
+  if (!isRecord(value)) return false;
+  return ["headline", "conditionsSummary", "keyConcern", "commuteRecommendation", "potentialBenefits"].every((key) => isText(value[key])) && ["activityChanges", "familyPrecautions", "threePracticalActions"].every((key) => {
+    const items = value[key];
+    return Array.isArray(items) && items.length > 0 && items.length <= 12 && items.every((item) => isText(item));
+  });
+}
+
+// server/aiService.ts
 var DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 var FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || DEFAULT_MODEL;
 var MAX_RETRIES = 2;
@@ -483,9 +561,9 @@ function buildRuleBasedRoutine(profile, snapshot) {
       originalTime: "All day partially open",
       originalActivity: "Leave balcony door/windows cracked throughout the day",
       optimizedTime: bestWin,
-      optimizedActivity: `Cross-ventilate for 20\u201325 minutes ONLY during ${bestWin}`,
-      whatToDo: "Open opposite windows briefly during the solar dispersion dip, then seal gaps.",
-      whyRelevant: `Forecast shows cleanest ambient air around ${bestWin} (avg ~${snapshot.recommendedWindows.bestWindowAvgPm25} \xB5g/m\xB3).`,
+      optimizedActivity: `Assess indoor and outdoor air before ventilating; ${bestWin} is relatively lower, not necessarily safe.`,
+      whatToDo: "Maintain necessary ventilation and use suitable kitchen exhaust; avoid unnecessary outdoor air infiltration when pollution is high.",
+      whyRelevant: `Forecast shows relatively lower ambient PM2.5 around ${bestWin} (avg ~${snapshot.recommendedWindows.bestWindowAvgPm25} \xB5g/m\xB3).`,
       alternative: "Keep doors closed in sleeping room afterward; run HEPA purifier if available.",
       impactDomain: "personal_exposure",
       expectedBenefit: "Flushes indoor CO\u2082 and cooking fumes during the lowest-PM2.5 window.",
@@ -539,7 +617,7 @@ function buildRuleBasedRoutine(profile, snapshot) {
     modelLabel: "Rule-Based Demonstration Mode (Configure GEMINI_API_KEY for live Gemini)",
     generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     headline: highSmog ? `High-Smog Protection & Low-Emission Schedule for ${profile.city}` : `Clean-Air & Low-Carbon Routine for ${profile.city}`,
-    summary: `Adapted for a ${profile.householdSize}-member household (${profile.commuteDistanceKm} km commute). Prioritizes ${bestWin} for brief ventilation while shifting high-exertion & peak commutes away from ${peakWin}.`,
+    summary: `Adapted for a ${profile.householdSize}-member household (${profile.commuteDistanceKm} km commute). Identifies ${bestWin} as relatively lower pollution (not necessarily safe), while shifting high-exertion & peak commutes away from ${peakWin}.`,
     slots,
     safetyDisclaimer: "Recommendations provide general exposure-reduction and sustainability guidance based on modeled forecasts. They do not guarantee protection against pollution and do not replace medical advice."
   };
@@ -613,25 +691,19 @@ Rules:
         }
       }
     });
-    const parsed = JSON.parse(text || "{}");
-    if (!Array.isArray(parsed.slots) || parsed.slots.length < 5) {
-      return fallback;
-    }
+    const parsed = JSON.parse(text);
+    if (!validRoutineOutput(parsed)) return fallback;
     return {
       aiMode: "gemini-live",
       modelLabel: `Live Gemini (${modelUsed})`,
       generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      headline: parsed.headline || fallback.headline,
-      summary: parsed.summary || fallback.summary,
-      slots: parsed.slots.map((slot, idx) => ({
-        ...fallback.slots[idx % fallback.slots.length],
-        ...slot,
-        impactDomain: slot.impactDomain === "emissions" || slot.impactDomain === "personal_exposure" || slot.impactDomain === "both" ? slot.impactDomain : "both"
-      })),
-      safetyDisclaimer: parsed.safetyDisclaimer || fallback.safetyDisclaimer
+      headline: parsed.headline,
+      summary: parsed.summary,
+      slots: parsed.slots,
+      safetyDisclaimer: parsed.safetyDisclaimer
     };
   } catch (err) {
-    console.error("Gemini routine generation error, falling back:", err);
+    console.error("Gemini routine generation failed; using labeled fallback.");
     return fallback;
   }
 }
@@ -664,7 +736,7 @@ async function interpretSimulationWithAi(simulation, profile) {
       interpretation: text?.trim() || fallbackText
     };
   } catch (err) {
-    console.error("Gemini simulation interpretation error:", err);
+    console.error("Gemini simulation interpretation failed; using labeled fallback.");
     return { aiMode: "rule-based-demo", interpretation: fallbackText };
   }
 }
@@ -768,7 +840,7 @@ User question: ${cleanQ}`
       safetyNote: `Grounded in current snapshot & deterministic calculations. Model: ${modelUsed}. Not medical advice.`
     };
   } catch (err) {
-    console.error("Gemini chat error:", err);
+    console.error("Gemini chat failed; using labeled fallback.");
     return {
       id: `msg-${Date.now()}`,
       role: "assistant",
@@ -788,10 +860,10 @@ async function generateDailyBriefing(profile, snapshot, simulation) {
     generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     headline: `${ctx.city} Daily Smog Briefing \u2014 CPCB AQI ${ctx.cpcbAqi} (${ctx.cpcbCategory})`,
     conditionsSummary: `PM2.5 is ${Math.round(ctx.pm25UgM3)} \xB5g/m\xB3 and PM10 is ${Math.round(ctx.pm10UgM3)} \xB5g/m\xB3 with ${ctx.weather.windSpeedKmh} km/h winds and ${ctx.weather.humidityPct}% humidity (${snapshot.provenance === "demo-scenario" ? "Demonstration Dataset" : "Modeled Forecast"}).`,
-    keyConcern: `Dominant pollutant ${ctx.dominantPollutant} peaks around ${ctx.peakAvoidWindow}, driven by winter boundary-layer trapping and commuter traffic.`,
+    keyConcern: `Dominant pollutant ${ctx.dominantPollutant} peaks around ${ctx.peakAvoidWindow}, in the modeled forecast; local causes are not established by this model.`,
     activityChanges: [
       `Move outdoor exercise indoors or limit to low exertion during ${ctx.bestOutdoorWindow}.`,
-      `Ventilate living rooms only for 20 minutes during ${ctx.bestOutdoorWindow}.`
+      `Assess indoor and outdoor air before ventilating; ${ctx.bestOutdoorWindow} is relatively lower, not necessarily safe. Maintain necessary ventilation.`
     ],
     familyPrecautions: [
       "Keep children and elderly indoors during morning/evening smog peaks.",
@@ -845,7 +917,8 @@ async function generateDailyBriefing(profile, snapshot, simulation) {
         }
       }
     });
-    const parsed = JSON.parse(text || "{}");
+    const parsed = JSON.parse(text);
+    if (!validBriefingOutput(parsed)) return fallback;
     return {
       ...fallback,
       ...parsed,
@@ -853,17 +926,19 @@ async function generateDailyBriefing(profile, snapshot, simulation) {
       generatedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
   } catch (err) {
-    console.error("Gemini briefing error:", err);
+    console.error("Gemini briefing failed; using labeled fallback.");
     return fallback;
   }
 }
 
-// server/index.ts
+// server/app.ts
 var app = express();
-var PORT = Number(process.env.PORT || 8787);
-var IS_VERCEL = Boolean(process.env.VERCEL);
 app.disable("x-powered-by");
 app.use(cors());
+app.use("/api", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 app.use(express.json({ limit: "1mb" }));
 app.get("/api/health", (_req, res) => {
   res.json({
@@ -871,7 +946,7 @@ app.get("/api/health", (_req, res) => {
     service: "AeroSaathi AI API",
     aiConfigured: isAiConfigured(),
     model: isAiConfigured() ? getActiveModelName() : "rule-based-demo",
-    environment: IS_VERCEL ? "vercel" : "local",
+    environment: process.env.VERCEL ? "vercel" : "local",
     timestamp: (/* @__PURE__ */ new Date()).toISOString()
   });
 });
@@ -887,15 +962,15 @@ app.get("/api/geocode", async (req, res) => {
   } catch (err) {
     res.status(502).json({
       error: "Location search unavailable",
-      details: err instanceof Error ? err.message : "Unknown geocoding error"
+      details: "The location provider could not complete this request."
     });
   }
 });
 app.get("/api/air-quality", async (req, res) => {
   try {
-    const latitude = Number(req.query.lat);
-    const longitude = Number(req.query.lon);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    const latitude = parseCoordinate(req.query.lat, 90);
+    const longitude = parseCoordinate(req.query.lon, 180);
+    if (latitude === void 0 || longitude === void 0) {
       res.status(400).json({
         error: "Valid numeric lat and lon query parameters are required."
       });
@@ -913,17 +988,21 @@ app.get("/api/air-quality", async (req, res) => {
   } catch (err) {
     res.status(502).json({
       error: "Live air quality data provider unreachable",
-      details: err instanceof Error ? err.message : "Unknown upstream error"
+      details: "The environmental provider could not complete this request."
     });
   }
 });
 app.post("/api/ai/routine", async (req, res) => {
   try {
-    const { profile, snapshot, focusNote } = req.body;
-    if (!profile || !snapshot) {
+    const { profile, snapshot, focusNote } = req.body ?? {};
+    if (!profile || !snapshot || !validProfile(profile) || !validSnapshot(snapshot) || !isSnapshotForProfile(profile, snapshot)) {
       res.status(400).json({
         error: "profile and snapshot are required."
       });
+      return;
+    }
+    if (focusNote !== void 0 && typeof focusNote !== "string") {
+      res.status(400).json({ error: "focusNote must be a string." });
       return;
     }
     const plan = await generateAiRoutine(
@@ -942,8 +1021,8 @@ app.post("/api/ai/routine", async (req, res) => {
 });
 app.post("/api/ai/interpret-simulation", async (req, res) => {
   try {
-    const { simulation, profile } = req.body;
-    if (!simulation || !profile) {
+    const { simulation, profile } = req.body ?? {};
+    if (!simulation || !profile || !validSimulation(simulation) || !validProfile(profile)) {
       res.status(400).json({
         error: "simulation and profile are required."
       });
@@ -970,8 +1049,8 @@ app.post("/api/ai/chat", async (req, res) => {
       profile,
       snapshot,
       simulation
-    } = req.body;
-    if (typeof question !== "string" || !question.trim() || !profile || !snapshot) {
+    } = req.body ?? {};
+    if (!isText(question, 6e3) || !profile || !snapshot || !validProfile(profile) || !validSnapshot(snapshot) || !isSnapshotForProfile(profile, snapshot) || history !== void 0 && !validHistory(history) || simulation != null && !validSimulation(simulation)) {
       res.status(400).json({
         error: "question, profile, and snapshot are required."
       });
@@ -995,11 +1074,15 @@ app.post("/api/ai/chat", async (req, res) => {
 });
 app.post("/api/ai/briefing", async (req, res) => {
   try {
-    const { profile, snapshot, simulation } = req.body;
-    if (!profile || !snapshot) {
+    const { profile, snapshot, simulation } = req.body ?? {};
+    if (!profile || !snapshot || !validProfile(profile) || !validSnapshot(snapshot) || !isSnapshotForProfile(profile, snapshot)) {
       res.status(400).json({
         error: "profile and snapshot are required."
       });
+      return;
+    }
+    if (simulation != null && !validSimulation(simulation)) {
+      res.status(400).json({ error: "Invalid simulation." });
       return;
     }
     const briefing = await generateDailyBriefing(
@@ -1021,22 +1104,34 @@ app.use("/api", (_req, res) => {
     error: "API endpoint not found"
   });
 });
-if (!IS_VERCEL) {
+var handleError = (error, _req, res, _next) => {
+  if (error?.type === "entity.too.large") {
+    res.status(413).json({ error: "Request body exceeds the 1 MB limit." });
+    return;
+  }
+  if (error?.type === "entity.parse.failed") {
+    res.status(400).json({ error: "Invalid JSON request body." });
+    return;
+  }
+  res.status(500).json({ error: "Unexpected server error." });
+};
+app.use(handleError);
+var app_default = app;
+
+// server/index.ts
+if (!process.env.VERCEL) {
+  const port = Number(process.env.PORT || 8787);
   const distDir = path.resolve(process.cwd(), "dist");
   const indexFile = path.join(distDir, "index.html");
   if (fs.existsSync(indexFile)) {
-    app.use(express.static(distDir));
-    app.get(/.*/, (_req, res) => {
-      res.sendFile(indexFile);
-    });
+    app_default.use(express2.static(distDir));
+    app_default.get(/.*/, (_req, res) => res.sendFile(indexFile));
   }
-  app.listen(PORT, () => {
-    console.log(
-      `[AeroSaathi API] Listening on http://localhost:${PORT} | AI mode: ${isAiConfigured() ? `Gemini (${getActiveModelName()})` : "Rule-Based Demo"}`
-    );
+  app_default.listen(port, () => {
+    console.log(`[AeroSaathi API] Listening on http://localhost:${port} | AI mode: ${isAiConfigured() ? `Gemini (${getActiveModelName()})` : "Rule-Based Demo"}`);
   });
 }
-var index_default = app;
+var index_default = app_default;
 export {
   index_default as default
 };

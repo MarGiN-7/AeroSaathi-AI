@@ -93,7 +93,8 @@ describe('AeroSaathi AI full UI workflow', () => {
 
     // 3. Navigate to What-If Impact Lab and test cycling warning + methodology
     fireEvent.click(screen.getByRole('button', { name: /What-If Impact Lab/i }));
-    expect(screen.getByRole('heading', { name: /What-If Impact Lab/i })).toBeTruthy();    fireEvent.click(screen.getByRole('button', { name: /Methodology & Assumptions/i }));
+    expect(screen.getByRole('heading', { name: /What-If Impact Lab/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Methodology & Assumptions/i }));
     expect(screen.getByText(/Transparent Calculation Basis/i)).toBeTruthy();
 
     const altSelect = screen.getByLabelText(/Alternative Routine/i) as HTMLSelectElement;

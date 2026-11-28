@@ -2,7 +2,7 @@
   "name": "aerosaathi-ai",
   "version": "1.0.0",
   "private": true,
-  "description": "AeroSaathi AI — GenAI-powered urban air quality & winter smog assistant",
+  "description": "AeroSaathi AI \u2014 GenAI-powered urban air quality & winter smog assistant",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n API,WEB -c green,cyan \"tsx watch server/index.ts\" \"vite\"",
@@ -11,9 +11,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "start": "tsx server/index.ts",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:core",
     "test:watch": "vitest",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "build:api": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=api/index.js",
+    "test:core": "tsx --test tests/core.node-test.ts",
+    "verify": "npm run lint && npm test && npm run build && npm run build:api",
+    "test:core:coverage": "tsx --test --experimental-test-coverage tests/core.node-test.ts"
   },
   "dependencies": {
     "@google/genai": "^1.30.0",

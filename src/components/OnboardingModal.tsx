@@ -157,8 +157,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         </div>
 
         <p className="mt-2 text-xs text-[var(--text-secondary)]">
-          Preferences stay in your browser&apos;s local storage. Optional fields can be skipped—we
-          never collect personally identifying medical records.
+          Preferences are stored in your browser. Relevant profile details and environmental context
+          are sent to the AI service when requested. Optional fields can be skipped; avoid entering identifying medical details.
         </p>
 
         {/* Step 1: Location & Language */}

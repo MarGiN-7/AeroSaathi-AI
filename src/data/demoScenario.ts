@@ -127,7 +127,7 @@ export function buildDemoWinterSmogSnapshot(): AirQualitySnapshot {
     },
     usEpa: {
       ...usEpa,
-      note: 'US EPA PM2.5 AQI (2024 breakpoints), displayed separately and never mixed with CPCB NAQI.',
+      note: 'US EPA PM2.5 breakpoints (2024), applied to modeled hourly demo values and capped at 500 for display; not official daily AQI.',
     },
     hourlyForecast,
     recommendedWindows,

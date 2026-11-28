@@ -1,4 +1,5 @@
 import { GoogleGenAI, Type } from '@google/genai';
+import { validRoutineOutput, validBriefingOutput } from './aiOutput.ts';
 import type {
   AirQualitySnapshot,
   ChatMessage,
@@ -218,9 +219,9 @@ function buildRuleBasedRoutine(
       originalTime: 'All day partially open',
       originalActivity: 'Leave balcony door/windows cracked throughout the day',
       optimizedTime: bestWin,
-      optimizedActivity: `Cross-ventilate for 20–25 minutes ONLY during ${bestWin}`,
-      whatToDo: 'Open opposite windows briefly during the solar dispersion dip, then seal gaps.',
-      whyRelevant: `Forecast shows cleanest ambient air around ${bestWin} (avg ~${snapshot.recommendedWindows.bestWindowAvgPm25} µg/m³).`,
+      optimizedActivity: `Assess indoor and outdoor air before ventilating; ${bestWin} is relatively lower, not necessarily safe.`,
+      whatToDo: 'Maintain necessary ventilation and use suitable kitchen exhaust; avoid unnecessary outdoor air infiltration when pollution is high.',
+      whyRelevant: `Forecast shows relatively lower ambient PM2.5 around ${bestWin} (avg ~${snapshot.recommendedWindows.bestWindowAvgPm25} µg/m³).`,
       alternative: 'Keep doors closed in sleeping room afterward; run HEPA purifier if available.',
       impactDomain: 'personal_exposure',
       expectedBenefit: 'Flushes indoor CO₂ and cooking fumes during the lowest-PM2.5 window.',
@@ -281,7 +282,7 @@ function buildRuleBasedRoutine(
     headline: highSmog
       ? `High-Smog Protection & Low-Emission Schedule for ${profile.city}`
       : `Clean-Air & Low-Carbon Routine for ${profile.city}`,
-    summary: `Adapted for a ${profile.householdSize}-member household (${profile.commuteDistanceKm} km commute). Prioritizes ${bestWin} for brief ventilation while shifting high-exertion & peak commutes away from ${peakWin}.`,
+    summary: `Adapted for a ${profile.householdSize}-member household (${profile.commuteDistanceKm} km commute). Identifies ${bestWin} as relatively lower pollution (not necessarily safe), while shifting high-exertion & peak commutes away from ${peakWin}.`,
     slots,
     safetyDisclaimer:
       'Recommendations provide general exposure-reduction and sustainability guidance based on modeled forecasts. They do not guarantee protection against pollution and do not replace medical advice.',
@@ -365,31 +366,19 @@ Rules:
       },
     });
 
-    const parsed = JSON.parse(text || '{}') as Partial<DailyRoutinePlan>;
-    if (!Array.isArray(parsed.slots) || parsed.slots.length < 5) {
-      return fallback;
-    }
-
+    const parsed: unknown = JSON.parse(text);
+    if (!validRoutineOutput(parsed)) return fallback;
     return {
       aiMode: 'gemini-live',
       modelLabel: `Live Gemini (${modelUsed})`,
       generatedAt: new Date().toISOString(),
-      headline: parsed.headline || fallback.headline,
-      summary: parsed.summary || fallback.summary,
-      slots: parsed.slots.map((slot, idx) => ({
-        ...fallback.slots[idx % fallback.slots.length],
-        ...slot,
-        impactDomain:
-          slot.impactDomain === 'emissions' ||
-          slot.impactDomain === 'personal_exposure' ||
-          slot.impactDomain === 'both'
-            ? slot.impactDomain
-            : 'both',
-      })),
-      safetyDisclaimer: parsed.safetyDisclaimer || fallback.safetyDisclaimer,
+      headline: parsed.headline,
+      summary: parsed.summary,
+      slots: parsed.slots,
+      safetyDisclaimer: parsed.safetyDisclaimer,
     };
   } catch (err) {
-    console.error('Gemini routine generation error, falling back:', err);
+    console.error('Gemini routine generation failed; using labeled fallback.');
     return fallback;
   }
 }
@@ -433,7 +422,7 @@ export async function interpretSimulationWithAi(
       interpretation: text?.trim() || fallbackText,
     };
   } catch (err) {
-    console.error('Gemini simulation interpretation error:', err);
+    console.error('Gemini simulation interpretation failed; using labeled fallback.');
     return { aiMode: 'rule-based-demo', interpretation: fallbackText };
   }
 }
@@ -563,7 +552,7 @@ CRITICAL SECURITY & SAFETY RULES:
       safetyNote: `Grounded in current snapshot & deterministic calculations. Model: ${modelUsed}. Not medical advice.`,
     };
   } catch (err) {
-    console.error('Gemini chat error:', err);
+    console.error('Gemini chat failed; using labeled fallback.');
     return {
       id: `msg-${Date.now()}`,
       role: 'assistant',
@@ -591,10 +580,10 @@ export async function generateDailyBriefing(
     generatedAt: new Date().toISOString(),
     headline: `${ctx.city} Daily Smog Briefing — CPCB AQI ${ctx.cpcbAqi} (${ctx.cpcbCategory})`,
     conditionsSummary: `PM2.5 is ${Math.round(ctx.pm25UgM3)} µg/m³ and PM10 is ${Math.round(ctx.pm10UgM3)} µg/m³ with ${ctx.weather.windSpeedKmh} km/h winds and ${ctx.weather.humidityPct}% humidity (${snapshot.provenance === 'demo-scenario' ? 'Demonstration Dataset' : 'Modeled Forecast'}).`,
-    keyConcern: `Dominant pollutant ${ctx.dominantPollutant} peaks around ${ctx.peakAvoidWindow}, driven by winter boundary-layer trapping and commuter traffic.`,
+    keyConcern: `Dominant pollutant ${ctx.dominantPollutant} peaks around ${ctx.peakAvoidWindow}, in the modeled forecast; local causes are not established by this model.`,
     activityChanges: [
       `Move outdoor exercise indoors or limit to low exertion during ${ctx.bestOutdoorWindow}.`,
-      `Ventilate living rooms only for 20 minutes during ${ctx.bestOutdoorWindow}.`,
+      `Assess indoor and outdoor air before ventilating; ${ctx.bestOutdoorWindow} is relatively lower, not necessarily safe. Maintain necessary ventilation.`,
     ],
     familyPrecautions: [
       'Keep children and elderly indoors during morning/evening smog peaks.',
@@ -652,7 +641,8 @@ export async function generateDailyBriefing(
         },
       },
     });
-    const parsed = JSON.parse(text || '{}') as Partial<DailyBriefingData>;
+    const parsed: unknown = JSON.parse(text);
+    if (!validBriefingOutput(parsed)) return fallback;
     return {
       ...fallback,
       ...parsed,
@@ -660,7 +650,7 @@ export async function generateDailyBriefing(
       generatedAt: new Date().toISOString(),
     };
   } catch (err) {
-    console.error('Gemini briefing error:', err);
+    console.error('Gemini briefing failed; using labeled fallback.');
     return fallback;
   }
 }

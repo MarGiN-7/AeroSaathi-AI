@@ -11,6 +11,8 @@ interface CacheEntry {
 }
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 128;
+const MAX_STALE_AGE_MS = 60 * 60 * 1000;
 const snapshotCache = new Map<string, CacheEntry>();
 
 function weatherCodeToLabel(code: number | undefined): string {
@@ -64,10 +66,12 @@ export async function fetchLiveAirQuality(params: {
   const cacheKey = `${lat},${lon}`;
   const cached = snapshotCache.get(cacheKey);
   const nowMs = Date.now();
+  const location = { locationName: params.locationName || `${lat}, ${lon}`, country: params.country || '' };
 
   if (cached && nowMs - cached.cachedAtMs < CACHE_TTL_MS) {
     return {
       ...cached.snapshot,
+      ...location,
       provenance: 'cached-modeled',
     };
   }
@@ -126,7 +130,7 @@ export async function fetchLiveAirQuality(params: {
     };
 
     const cur = aqJson.current ?? {};
-    if (typeof cur.pm2_5 !== "number" || typeof cur.pm10 !== "number" || !Number.isFinite(cur.pm2_5) || !Number.isFinite(cur.pm10)) throw new Error("Current particulate data unavailable");
+    if (typeof cur.pm2_5 !== "number" || typeof cur.pm10 !== "number" || !Number.isFinite(cur.pm2_5) || !Number.isFinite(cur.pm10) || cur.pm2_5 < 0 || cur.pm10 < 0) throw new Error("Current particulate data unavailable");
     const pm25 = cur.pm2_5;
     const pm10 = cur.pm10;
     const no2 = cur.nitrogen_dioxide ?? null;
@@ -144,7 +148,7 @@ export async function fetchLiveAirQuality(params: {
 
     if (!cur.time) throw new Error("Current forecast timestamp unavailable");
     const times = aqJson.hourly?.time ?? [];
-    const hourlyForecast: HourlyForecastPoint[] = times.map((isoTime, idx) => ({ isoTime, idx })).filter(({isoTime, idx}) => isoTime >= (cur.time || "") && typeof aqJson.hourly?.pm2_5?.[idx] === "number" && typeof aqJson.hourly?.pm10?.[idx] === "number").slice(0, 48).map(({isoTime, idx}, horizonIndex) => {
+    const hourlyForecast: HourlyForecastPoint[] = times.map((isoTime, idx) => ({ isoTime, idx })).filter(({isoTime, idx}) => isoTime >= (cur.time || "") && typeof aqJson.hourly?.pm2_5?.[idx] === "number" && Number.isFinite(aqJson.hourly.pm2_5[idx]) && (aqJson.hourly.pm2_5[idx] ?? -1) >= 0 && typeof aqJson.hourly?.pm10?.[idx] === "number" && Number.isFinite(aqJson.hourly.pm10[idx]) && (aqJson.hourly.pm10[idx] ?? -1) >= 0).slice(0, 48).map(({isoTime, idx}, horizonIndex) => {
       const hPm25 = Number(aqJson.hourly?.pm2_5?.[idx] ?? pm25);
       const hPm10 = Number(aqJson.hourly?.pm10?.[idx] ?? pm10);
       const hNo2 = aqJson.hourly?.nitrogen_dioxide?.[idx] ?? null;
@@ -158,10 +162,8 @@ export async function fetchLiveAirQuality(params: {
         coMgM3,
       });
       const hUs = calculateUsEpaAqiFromPm25(hPm25);
-      const dt = new Date(isoTime);
-      const hourOfDay = Number.isNaN(dt.getTime())
-        ? idx % 24
-        : Number(isoTime.slice(11, 13)) || dt.getHours();
+      const localHour = Number(isoTime.slice(11, 13));
+      const hourOfDay = Number.isInteger(localHour) && localHour >= 0 && localHour <= 23 ? localHour : idx % 24;
 
       return {
         time: isoTime,
@@ -204,18 +206,25 @@ export async function fetchLiveAirQuality(params: {
       },
       usEpa: {
         ...usEpa,
-        note: 'US EPA PM2.5 AQI (2024 breakpoints), shown independently from CPCB NAQI.',
+        note: 'US EPA PM2.5 breakpoints (2024), applied to hourly modeled data and capped at 500 for display; not official daily AQI.',
       },
       hourlyForecast,
       recommendedWindows,
     };
 
+    // Bounded FIFO cache prevents unbounded growth across location queries.
+    snapshotCache.delete(cacheKey);
+    if (snapshotCache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = snapshotCache.keys().next().value;
+      if (oldest !== undefined) snapshotCache.delete(oldest);
+    }
     snapshotCache.set(cacheKey, { snapshot, cachedAtMs: nowMs });
     return snapshot;
   } catch (err) {
-    if (cached) {
+    if (cached && nowMs - cached.cachedAtMs < MAX_STALE_AGE_MS) {
       return {
         ...cached.snapshot,
+        ...location,
         provenance: 'cached-modeled',
         providerLabel: `${cached.snapshot.providerLabel} (Stale Cache Fallback)`,
       };
